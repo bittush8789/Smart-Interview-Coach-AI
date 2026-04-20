@@ -1,126 +1,300 @@
-# Smart Interview Coach AI 🤖
+<div align="center">
 
-Smart Interview Coach AI is a professional, free-to-use platform designed to help candidates practice for their dream jobs using a multi-agent AI system powered by Gemini, LangChain, and CrewAI.
+# 🤖 Smart Interview Coach AI
 
-## 🚀 Features
+### Production-Ready AI Interview Preparation Platform
 
-- **Multi-Agent Flow**: Hosted, HR, Technical, and Coding agents manage your interview.
-- **Role Specific**: Tailored questions for DevOps, Python, Frontend, Java, and Data Analyst roles.
-- **Deep Evaluation**: Get a detailed report with scores, strengths, weaknesses, and a learning roadmap.
-- **No Signup**: Practice instantly without any authentication or payment.
-- **Modern UI**: Clean, responsive glassmorphism design.
+[![CI/CD](https://github.com/your-org/smart-interview-coach/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/your-org/smart-interview-coach/actions)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](Dockerfile)
 
-## 🏗 Application Architecture
+*Practice for your dream role with a multi-agent AI system — get scored feedback, coaching tips, and a personalized career roadmap.*
 
-The application follows a modern decoupled architecture with a multi-agent AI orchestration layer.
+</div>
 
-### Architecture Diagram
+---
+
+## ✨ Features
+
+| Feature | Description |
+|---------|-------------|
+| **Multi-Agent Interview** | 5-round interview with Host, HR, Technical, and Coding AI agents |
+| **Role-Specific Questions** | Tailored for DevOps, Python, Frontend, Backend, Data, ML, Cloud roles |
+| **AI Evaluation Crew** | CrewAI-powered scoring (Performance Evaluator + Coach + Career Guide) |
+| **LLM Fallback System** | Automatic Groq → Google Gemini → OpenAI failover |
+| **Token & Cost Tracking** | Real-time usage monitoring with per-session and global metrics |
+| **Response Guardrails** | Hallucination detection, PII blocking, prompt injection filtering |
+| **LLM Response Caching** | LRU cache with TTL to reduce costs and latency |
+| **Versioned Prompts** | All prompts are versioned, templated, and auditable |
+| **Production Security** | OWASP headers, rate limiting, input sanitization, CORS hardening |
+| **Observability** | Structured JSON logging, Prometheus metrics, request tracing |
+| **Kubernetes Ready** | Full K8s manifests with HPA, Ingress, ConfigMap, Secrets |
+
+---
+
+## 🏗️ Architecture
 
 ```mermaid
 graph TD
-    subgraph Frontend
-        UI[Web UI - HTML/CSS/JS]
+    subgraph Client
+        UI["Frontend SPA<br/>HTML/CSS/JS"]
     end
 
-    subgraph Backend [FastAPI Server]
-        API[API Endpoints - Routes]
-        DB_Layer[SQLAlchemy ORM]
-        Agent_Layer[CrewAI Multi-Agent System]
-        LLM_Layer[LangChain + Gemini API]
+    subgraph Nginx["Nginx Reverse Proxy"]
+        SSL["SSL Termination"]
+        RL["Rate Limiting"]
+        GZIP["Gzip Compression"]
+    end
+
+    subgraph FastAPI["FastAPI Application"]
+        MW["Middleware Stack<br/>Security | Logging | CORS"]
+        RT["API Routes<br/>/start-interview | /submit-answer | /report"]
+        SVC["Service Layer<br/>Interview Service"]
+
+        subgraph LLMOps["LLMOps Engine"]
+            FB["Multi-Provider Fallback<br/>Groq → Gemini → OpenAI"]
+            GR["Guardrails<br/>Hallucination | PII | Injection"]
+            CA["LRU Cache<br/>TTL-based"]
+            TT["Token Tracker<br/>Cost Monitoring"]
+        end
+
+        subgraph Agents["CrewAI Evaluation"]
+            EV["Performance Evaluator"]
+            CO["Interview Coach"]
+            CG["Career Counselor"]
+        end
     end
 
     subgraph Storage
-        DB[(SQLite Database)]
+        DB[("SQLite / PostgreSQL")]
     end
 
-    UI <--> API
-    API <--> DB_Layer
-    DB_Layer <--> DB
-    API <--> Agent_Layer
-    Agent_Layer <--> LLM_Layer
-    API <--> LLM_Layer
+    subgraph Monitoring
+        PROM["Prometheus"]
+        LOG["Structured Logs<br/>JSON → ELK/Datadog"]
+    end
+
+    UI --> SSL --> RT
+    RT --> MW --> SVC
+    SVC --> FB --> GR --> CA --> TT
+    SVC --> Agents
+    Agents --> FB
+    SVC --> DB
+    MW --> LOG
+    FastAPI --> PROM
 ```
 
-### Technical Workflow
-
-1.  **Session Initiation**: When a candidate starts an interview, a unique session is created in the **SQLite** database. The **Interview Host** agent (via LangChain + Gemini) generates a personalized welcome message and the first HR question.
-2.  **Interview Progress**:
-    - **Step 1-2 (HR)**: Behavioral assessment focusing on cultural fit and soft skills.
-    - **Step 3-4 (Technical)**: Role-specific technical deep-dive (e.g., Docker/K8s for DevOps).
-    - **Step 5 (Coding)**: Logic and coding challenges.
-3.  **Answer Processing**: Every answer is captured and persisted in the database, allowing for stateful conversation management across the stateless FastAPI endpoints.
-4.  **Multi-Agent Evaluation**: Once complete, the **CrewAI** engine triggers a sequential process:
-    - **Performance Evaluator**: Scores the overall interview and identifies technical gaps.
-    - **Interview Coach**: Provides actionable feedback and behavioral tips.
-    - **Career Counselor**: Suggests a 30-60-90 day learning roadmap.
-5.  **Report Generation**: The final aggregated output from the agents is sent back to the frontend for a premium report display.
-
-## 🛠 Tech Stack
-
-- **Frontend**: HTML5, CSS3, Vanilla JavaScript (Glassmorphism UI)
-- **Backend**: Python, FastAPI
-- **AI Orchestration**: CrewAI (Multi-Agent System)
-- **LLM Framework**: LangChain
-- **Model**: Google Gemini Pro
-- **Database**: SQLite with SQLAlchemy ORM
-- **DevOps**: Docker
-
-## 📋 Prerequisites
-
-- Python 3.10+
-- Google Gemini API Key ([Get it here](https://aistudio.google.com/))
-
-## 🏃 Getting Started
-
-### 1. Clone the repository
-```bash
-git clone <repository-url>
-cd smart-interview-coach
-```
-
-### 2. Setup Backend
-1. Create a virtual environment:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows use: venv\Scripts\activate
-   ```
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Set your API Key:
-   - Create a `.env` file and add your key:
-     ```env
-     GOOGLE_API_KEY=your_actual_api_key_here
-     ```
-4. Run the FastAPI server:
-   ```bash
-   python -m uvicorn backend.main:app --reload
-   ```
-
-### 3. Setup Frontend
-Simply open `index.html` in your browser. Alternatively, use a Live Server for a better experience.
-
-## 🐳 Running with Docker
-
-1. Build the image:
-   ```bash
-   docker build -t smart-interview-coach .
-   ```
-2. Run the container:
-   ```bash
-   docker run -p 8000:8000 --env-file .env smart-interview-coach
-   ```
+---
 
 ## 📂 Project Structure
 
-- `index.html`: Main UI with glassmorphism design.
-- `style.css`: Modern responsive styling.
-- `script.js`: Frontend logic and API integration.
-- `backend/`: FastAPI application.
-  - `main.py`: Entry point and CORS configuration.
-  - `routes.py`: Interview flow and report endpoints.
-  - `crew_agents.py`: AI Agent definitions and Task orchestration.
-  - `langchain_utils.py`: Gemini model configuration.
-  - `db.py`: Database models and session management.
-  - `prompts.py`: System prompts for agents.
+```
+smart-Ai/
+├── backend/                    # FastAPI application
+│   ├── __init__.py
+│   ├── main.py                 # App entry point, middleware, lifecycle
+│   ├── config.py               # Pydantic settings with validation
+│   ├── db.py                   # SQLAlchemy engine, session, WAL mode
+│   ├── models.py               # ORM models with relationships & indexes
+│   ├── schemas.py              # Request/response schemas + sanitization
+│   ├── routes.py               # API endpoints with rate limiting
+│   ├── prompts.py              # Versioned prompt templates + registry
+│   ├── crew_agents.py          # CrewAI evaluation crew (3 agents)
+│   ├── langchain_utils.py      # Backward-compat LLM wrapper
+│   ├── middleware/
+│   │   ├── security.py         # OWASP headers, request ID, tracing
+│   │   ├── rate_limiter.py     # SlowAPI rate limiting
+│   │   └── logging_config.py   # Structured logging (JSON/console)
+│   ├── llmops/
+│   │   ├── fallback.py         # Multi-provider fallback + retry
+│   │   ├── token_tracker.py    # Usage & cost monitoring
+│   │   ├── cache.py            # LRU cache with TTL
+│   │   └── guardrails.py       # Output validation + safety
+│   └── services/
+│       ├── __init__.py         # Unified LLM service (call_llm)
+│       └── interview_service.py # Interview business logic
+├── frontend/                   # Static SPA
+│   ├── index.html              # Semantic HTML with SEO
+│   ├── style.css               # Design system (glassmorphism)
+│   └── script.js               # API client with XSS prevention
+├── tests/                      # Pytest test suite
+├── k8s/                        # Kubernetes manifests
+│   └── deployment.yaml         # NS, Deploy, SVC, Ingress, HPA
+├── nginx/                      # Reverse proxy config
+├── monitoring/                 # Prometheus config
+├── .github/workflows/          # CI/CD pipeline
+│   └── ci-cd.yml               # Lint → Test → Scan → Build → Deploy
+├── Dockerfile                  # Multi-stage production build
+├── docker-compose.yml          # App + Nginx + Prometheus
+├── requirements.txt            # Production dependencies
+├── requirements-dev.txt        # Dev/test dependencies
+├── .env.example                # Environment variable template
+├── .gitignore
+└── .dockerignore
+```
+
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Python 3.11+
+- At least one LLM API key: [Groq](https://console.groq.com/) (free) | [Google AI](https://aistudio.google.com/) | [OpenAI](https://platform.openai.com/)
+
+### 1. Clone & Setup
+```bash
+git clone https://github.com/your-org/smart-interview-coach.git
+cd smart-interview-coach
+
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 2. Configure Environment
+```bash
+cp .env.example .env
+# Edit .env — set at least GROQ_API_KEY
+```
+
+### 3. Run
+```bash
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Open **http://localhost:8000** — the frontend is served automatically.
+
+### 4. API Docs
+Visit **http://localhost:8000/docs** for interactive Swagger UI.
+
+---
+
+## 🐳 Docker Deployment
+
+```bash
+# Build and run
+docker compose up --build -d
+
+# With monitoring (Prometheus)
+docker compose --profile monitoring up --build -d
+
+# Check health
+curl http://localhost:8000/api/health
+```
+
+---
+
+## ☸️ Kubernetes Deployment
+
+```bash
+# Apply all manifests
+kubectl apply -f k8s/deployment.yaml
+
+# Verify
+kubectl -n smart-interview get pods,svc,hpa
+
+# Check logs
+kubectl -n smart-interview logs -l app=smart-interview-coach -f
+```
+
+---
+
+## 🔒 Security Features
+
+| Layer | Implementation |
+|-------|----------------|
+| **Headers** | HSTS, X-Frame-Options DENY, X-Content-Type-Options, XSS Protection |
+| **Rate Limiting** | Per-endpoint limits (10-30/min for LLM routes) |
+| **Input Validation** | Pydantic schemas with HTML stripping, length limits, UUID validation |
+| **XSS Prevention** | Server-side sanitization + client-side `textContent` rendering |
+| **Prompt Injection** | Pattern-based filtering of known injection techniques |
+| **CORS** | Restricted origins (no wildcard in production) |
+| **Secrets** | Environment variables only, never hardcoded |
+| **Container** | Non-root user, multi-stage build, minimal base image |
+| **CI/CD** | Bandit SAST + Safety dependency scan + Trivy container scan |
+
+---
+
+## 📊 API Endpoints
+
+| Method | Endpoint | Description | Rate Limit |
+|--------|----------|-------------|------------|
+| `GET` | `/api/health` | Health check | None |
+| `GET` | `/api/metrics` | LLM usage + cache stats | None |
+| `GET` | `/api/prompts` | List prompt versions | None |
+| `POST` | `/api/start-interview` | Begin session | 10/min |
+| `POST` | `/api/submit-answer` | Submit answer | 20/min |
+| `GET` | `/api/report/{id}` | Get evaluation report | 5/min |
+| `GET` | `/prometheus` | Prometheus metrics | Internal |
+
+---
+
+## 🧠 LLMOps Architecture
+
+```
+Request → Sanitize Prompt → Check Cache → Invoke LLM (with Fallback)
+                                              ↓
+                                    Groq (Primary)
+                                    Google Gemini (Fallback 1)
+                                    OpenAI (Fallback 2)
+                                              ↓
+                              Validate Response (Guardrails)
+                                              ↓
+                              Track Tokens & Cost → Cache Result → Return
+```
+
+**Key capabilities:**
+- **Fallback chain**: Groq → Gemini → OpenAI with exponential backoff retry
+- **Caching**: SHA-256 keyed LRU cache with configurable TTL
+- **Guardrails**: Hallucination patterns, PII detection, relevance scoring
+- **Tracking**: Per-session and global token/cost/latency metrics
+- **Prompt versioning**: All prompts are named, versioned, and registered
+
+---
+
+## 🛠️ Tech Stack
+
+| Category | Technology |
+|----------|------------|
+| **Backend** | Python 3.11, FastAPI, SQLAlchemy 2.0, Pydantic v2 |
+| **AI/LLM** | LangChain, CrewAI, Groq/Gemini/OpenAI |
+| **Frontend** | HTML5, CSS3, Vanilla JS (Glassmorphism UI) |
+| **Database** | SQLite (dev) / PostgreSQL (prod) |
+| **DevOps** | Docker, Docker Compose, Nginx, Kubernetes |
+| **CI/CD** | GitHub Actions (lint → test → scan → build → deploy) |
+| **Security** | SlowAPI, Bandit, Trivy, OWASP headers |
+| **Observability** | structlog, Prometheus, request tracing |
+
+---
+
+## 📈 Monitoring
+
+- **`/api/health`** — Load balancer health check
+- **`/api/metrics`** — LLM usage, cache hit rates, recent invocations
+- **`/prometheus`** — Prometheus-compatible metrics endpoint
+- **Structured logs** — JSON format in production for ELK/Datadog/CloudWatch
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repo
+2. Create a feature branch (`git checkout -b feature/amazing`)
+3. Install dev dependencies (`pip install -r requirements-dev.txt`)
+4. Run tests (`pytest tests/ -v`)
+5. Run linter (`ruff check backend/`)
+6. Submit a PR
+
+---
+
+## 📄 License
+
+MIT License — see [LICENSE](LICENSE) for details.
+
+---
+
+<div align="center">
+<strong>Built with ❤️ for developers who want to ace their next interview</strong>
+</div>

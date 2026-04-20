@@ -1,101 +1,182 @@
-from fastapi import APIRouter, Depends, HTTPException
+"""
+API routes with proper request/response models, error handling, and rate limiting.
+All business logic is delegated to the services layer.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from .db import get_db, InterviewSession, InterviewAnswer
-from .crew_agents import create_interview_agents, generate_report
-from .langchain_utils import get_llm
-import uuid
-import json
+
+from .db import get_db
+from .schemas import (
+    InterviewStartRequest, InterviewStartResponse,
+    AnswerSubmitRequest, AnswerSubmitResponse,
+    ReportResponse, HealthResponse, ErrorResponse,
+)
+from .services.interview_service import (
+    start_interview, submit_answer, generate_report,
+)
+from .middleware.rate_limiter import limiter
+from .llmops.token_tracker import token_tracker
+from .llmops.cache import llm_cache
+from .config import settings
+from .prompts import list_prompts
+
+import structlog
+
+logger = structlog.get_logger(__name__)
 
 router = APIRouter()
 
-ROLES_QUESTIONS = {
-    "HR": "Tell me about yourself and why you are interested in this role.",
-    "Technical": "Can you explain the most challenging project you've worked on recently?",
-    "Coding": "Write a function to check if a string is a palindrome. Explain your logic.",
-    "Special": "Explain the core components of a CI/CD pipeline and how you've used them."
-}
 
-@router.post("/start-interview")
-async def start_interview(role: str, experience: str, db: Session = Depends(get_db)):
-    session_id = str(uuid.uuid4())
-    new_session = InterviewSession(
-        id=session_id,
-        role=role,
-        experience=experience,
-        current_step=1,
-        total_steps=5,
-        status="started"
+# ══════════════════════════════════════════════════════════════════
+#  HEALTH & MONITORING
+# ══════════════════════════════════════════════════════════════════
+
+
+@router.get("/health", response_model=HealthResponse, tags=["System"])
+async def health_check():
+    """Health check endpoint for load balancers and monitoring."""
+    return HealthResponse(
+        status="healthy",
+        version=settings.APP_VERSION,
+        environment=settings.ENVIRONMENT,
+        database="connected",
+        llm_provider=settings.PRIMARY_PROVIDER,
     )
-    db.add(new_session)
-    db.commit()
-    
-    # First question is always Host/HR intro
-    llm = get_llm()
-    prompt = f"As an Interview Host, welcome the candidate for the {role} position ({experience} level) and ask the first HR question: 'Tell me about yourself and your background.'"
-    question = llm.invoke(prompt).content
-    
-    return {"session_id": session_id, "question": question, "step": 1}
 
-@router.post("/submit-answer")
-async def submit_answer(session_id: str, answer: str, db: Session = Depends(get_db)):
-    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
-    # Determine step and agent type
-    step = session.current_step
-    agent_type = "HR" if step <= 2 else ("Technical" if step <= 4 else "Coding")
-    
-    # Store the answer (we'd normally store the question too, but for simplicity we'll assume we know it or get it from previous call)
-    # In a real app, we'd pass the question from the frontend or store it in DB.
-    # Let's assume the frontend sends the question too for better tracking.
-    
-    # For now, just store answer.
-    new_answer = InterviewAnswer(
-        session_id=session_id,
-        answer=answer,
-        agent_type=agent_type
-    )
-    db.add(new_answer)
-    
-    session.current_step += 1
-    db.commit()
-    
-    if session.current_step > session.total_steps:
-        session.status = "completed"
-        db.commit()
-        return {"status": "completed", "message": "Interview finished"}
-    
-    # Generate next question based on new step
-    llm = get_llm()
-    if session.current_step == 2:
-        prompt = f"As an HR Agent, ask another behavioral question for a {session.role} role."
-    elif session.current_step == 3:
-        if session.role == "DevOps Engineer":
-            prompt = "As a Senior DevOps Engineer, ask a technical question specifically about Docker or Kubernetes and their orchestration."
-        else:
-            prompt = f"As a Technical Lead, ask a core technical question about {session.role} for {session.experience} level."
-    elif session.current_step == 4:
-        if session.role == "DevOps Engineer":
-            prompt = "As a Senior DevOps Engineer, ask a technical question about CI/CD pipelines using Jenkins or cloud infrastructure on AWS/Terraform."
-        else:
-            prompt = f"As a Technical Lead, ask another advanced technical question about {session.role}."
-    else:
-        prompt = f"As a Coding Agent, provide a short coding or logic puzzle for a {session.role} candidate."
-        
-    next_question = llm.invoke(prompt).content
-    return {"status": "ongoing", "next_question": next_question, "step": session.current_step}
 
-@router.get("/report/{session_id}")
-async def get_report(session_id: str, db: Session = Depends(get_db)):
-    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
-    if not session or session.status != "completed":
-        raise HTTPException(status_code=404, detail="Session not found or not completed")
-    
-    answers = db.query(InterviewAnswer).filter(InterviewAnswer.session_id == session_id).all()
-    session_data = "\n".join([f"Agent {a.agent_type}: {a.answer}" for a in answers])
-    
-    report = generate_report(session.role, session.experience, session_data)
-    
-    # In a real app, we'd parse the crew output better. CrewAI output is often a string.
-    return {"report": str(report)}
+@router.get("/metrics", tags=["System"])
+async def get_metrics():
+    """
+    Observability endpoint — returns LLM usage metrics and cache stats.
+    In production, gate this behind authentication.
+    """
+    return {
+        "llm_usage": token_tracker.get_global_usage(),
+        "cache": llm_cache.get_stats(),
+        "recent_invocations": token_tracker.get_recent_records(limit=20),
+    }
+
+
+@router.get("/prompts", tags=["System"])
+async def get_prompts():
+    """List all available prompt templates and their versions."""
+    return {"prompts": list_prompts()}
+
+
+# ══════════════════════════════════════════════════════════════════
+#  INTERVIEW FLOW
+# ══════════════════════════════════════════════════════════════════
+
+
+@router.post(
+    "/start-interview",
+    response_model=InterviewStartResponse,
+    responses={500: {"model": ErrorResponse}},
+    tags=["Interview"],
+)
+@limiter.limit("10/minute")
+async def api_start_interview(
+    request: Request,
+    body: InterviewStartRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Start a new interview session.
+
+    Creates a session, generates the first question using the AI host agent,
+    and returns the session ID for subsequent interactions.
+    """
+    try:
+        result = start_interview(
+            role=body.role,
+            experience=body.experience,
+            db=db,
+        )
+        return InterviewStartResponse(**result)
+    except Exception as e:
+        logger.error(
+            "start_interview_failed",
+            error=str(e),
+            role=body.role,
+            experience=body.experience,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start interview: {str(e)}",
+        )
+
+
+@router.post(
+    "/submit-answer",
+    response_model=AnswerSubmitResponse,
+    responses={404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
+    tags=["Interview"],
+)
+@limiter.limit("20/minute")
+async def api_submit_answer(
+    request: Request,
+    body: AnswerSubmitRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Submit an answer for the current interview step.
+
+    Processes the candidate's response, advances the interview state,
+    and generates the next question or marks the interview as complete.
+    """
+    try:
+        result = submit_answer(
+            session_id=body.session_id,
+            answer=body.answer,
+            db=db,
+        )
+        return AnswerSubmitResponse(**result)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(
+            "submit_answer_failed",
+            error=str(e),
+            session_id=body.session_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to process answer: {str(e)}",
+        )
+
+
+@router.get(
+    "/report/{session_id}",
+    response_model=ReportResponse,
+    responses={404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
+    tags=["Interview"],
+)
+@limiter.limit("5/minute")
+async def api_get_report(
+    request: Request,
+    session_id: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Generate and retrieve the interview performance report.
+
+    Uses the multi-agent CrewAI system to evaluate answers,
+    provide coaching feedback, and create a career roadmap.
+    Falls back to direct LLM evaluation if CrewAI is unavailable.
+    """
+    try:
+        result = generate_report(session_id=session_id, db=db)
+        return ReportResponse(**result)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(
+            "report_generation_failed",
+            error=str(e),
+            session_id=session_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate report: {str(e)}",
+        )

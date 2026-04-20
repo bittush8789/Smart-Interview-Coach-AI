@@ -1,109 +1,132 @@
+"""
+CrewAI multi-agent system for interview evaluation.
+Uses versioned prompts and the production LLM service.
+"""
+
+import structlog
 from crewai import Agent, Task, Crew, Process
-from .langchain_utils import get_llm
-from .prompts import *
+from .services.llm_service import get_llm_for_crew
+from .prompts import EVALUATION, FEEDBACK_COACH, CAREER_ROADMAP
 
-def create_interview_agents(role, experience):
-    llm = get_llm()
+logger = structlog.get_logger(__name__)
 
-    host = Agent(
-        role='Interview Host',
-        goal=f'Manage the interview flow for a {role} position.',
-        backstory='You are a professional recruiter with 10 years of experience in talent acquisition.',
-        verbose=True,
-        allow_delegation=False,
-        llm=llm
-    )
 
-    hr_agent = Agent(
-        role='HR Manager',
-        goal='Assess cultural fit and behavioral traits.',
-        backstory='You are an empathetic HR manager focused on finding the right cultural fit.',
-        verbose=True,
-        allow_delegation=False,
-        llm=llm
-    )
+def _create_agents(role: str, experience: str):
+    """
+    Create the evaluation crew agents with the production LLM.
+    Only creates agents needed for report generation (not interview flow).
+    """
+    llm, provider = get_llm_for_crew()
 
-    tech_agent = Agent(
-        role='Technical Lead',
-        goal=f'Evaluate technical depth in {role}.',
-        backstory=f'You are a senior technical lead with deep expertise in {role} and {experience} experience level.',
-        verbose=True,
-        allow_delegation=False,
-        llm=llm
-    )
-
-    coding_agent = Agent(
-        role='Senior Developer',
-        goal='Evaluate coding and problem-solving skills.',
-        backstory='You love clean code and efficient algorithms.',
-        verbose=True,
-        allow_delegation=False,
-        llm=llm
-    )
+    logger.info("crew_agents_created", provider=provider, role=role)
 
     evaluator = Agent(
-        role='Performance Evaluator',
-        goal='Provide a detailed score and analysis of the interview.',
-        backstory='You are data-driven and objective, focusing on correctness and communication.',
-        verbose=True,
+        role="Performance Evaluator",
+        goal=f"Provide a detailed, objective evaluation of a {role} interview candidate.",
+        backstory=(
+            "You are a data-driven talent evaluator with 15 years of experience. "
+            "You focus on technical accuracy, communication clarity, and practical depth. "
+            "You score fairly and provide evidence-based assessments."
+        ),
+        verbose=False,
         allow_delegation=False,
-        llm=llm
+        llm=llm,
     )
 
     coach = Agent(
-        role='Interview Coach',
-        goal='Provide actionable feedback for improvement.',
-        backstory='You help candidates reach their full potential by identifying growth areas.',
-        verbose=True,
+        role="Interview Coach",
+        goal="Provide actionable, encouraging feedback for candidate improvement.",
+        backstory=(
+            "You are a professional interview coach who has helped 1000+ candidates "
+            "land their dream jobs. You balance honesty with encouragement and always "
+            "provide specific, implementable advice."
+        ),
+        verbose=False,
         allow_delegation=False,
-        llm=llm
+        llm=llm,
     )
 
     career_guide = Agent(
-        role='Career Counselor',
-        goal='Suggest a future roadmap based on the interview.',
-        backstory='You help developers plan their career paths and skill acquisitions.',
-        verbose=True,
+        role="Career Counselor",
+        goal=f"Create a personalized growth roadmap for a {role} professional.",
+        backstory=(
+            "You are a career development strategist who tracks industry trends. "
+            "You create realistic, structured learning paths tailored to each "
+            "candidate's current level and target growth areas."
+        ),
+        verbose=False,
         allow_delegation=False,
-        llm=llm
+        llm=llm,
     )
 
     return {
-        "host": host,
-        "hr": hr_agent,
-        "tech": tech_agent,
-        "coding": coding_agent,
         "evaluator": evaluator,
         "coach": coach,
-        "guide": career_guide
+        "guide": career_guide,
     }
 
-def generate_report(role, experience, session_data):
-    agents = create_interview_agents(role, experience)
-    
+
+def generate_crew_report(role: str, experience: str, session_data: str) -> str:
+    """
+    Run the CrewAI evaluation pipeline.
+    Sequential process: Evaluate → Coach → Roadmap.
+
+    Returns the aggregated report as a string.
+    """
+    agents = _create_agents(role, experience)
+
     evaluation_task = Task(
-        description=f"Evaluate the following interview session for a {role} role with {experience} level. Session data: {session_data}. Provide a score out of 100, strengths, and weaknesses.",
-        agent=agents['evaluator'],
-        expected_output="A detailed evaluation report with score, strengths, and weaknesses."
+        description=EVALUATION.render(
+            role=role,
+            experience=experience,
+            session_data=session_data,
+        ),
+        agent=agents["evaluator"],
+        expected_output=(
+            "A detailed evaluation report with overall score out of 100, "
+            "category scores, strengths, weaknesses, and hire recommendation."
+        ),
     )
 
     feedback_task = Task(
-        description="Based on the evaluation, provide specific feedback and tips for improvement.",
-        agent=agents['coach'],
-        expected_output="A set of actionable tips for the candidate."
+        description=FEEDBACK_COACH.render(
+            role=role,
+            experience=experience,
+            evaluation_summary="Based on the evaluation above",
+        ),
+        agent=agents["coach"],
+        expected_output=(
+            "Specific, actionable improvement tips with resource recommendations "
+            "and example answers for weak areas."
+        ),
     )
 
     roadmap_task = Task(
-        description=f"Provide a learning roadmap for the candidate to excel in the {role} role.",
-        agent=agents['guide'],
-        expected_output="A structured learning roadmap with recommended skills."
+        description=CAREER_ROADMAP.render(
+            role=role,
+            experience=experience,
+            performance_summary="Based on the evaluation and feedback above",
+        ),
+        agent=agents["guide"],
+        expected_output=(
+            "A structured 30-60-90 day learning roadmap with specific skills, "
+            "resources, and project recommendations."
+        ),
     )
 
     crew = Crew(
-        agents=[agents['evaluator'], agents['coach'], agents['guide']],
+        agents=[agents["evaluator"], agents["coach"], agents["guide"]],
         tasks=[evaluation_task, feedback_task, roadmap_task],
-        verbose=True,
-        process=Process.sequential
+        verbose=False,
+        process=Process.sequential,
     )
 
-    return crew.kickoff()
+    logger.info("crew_kickoff_started", role=role)
+
+    try:
+        result = crew.kickoff()
+        logger.info("crew_kickoff_completed", role=role)
+        return str(result)
+    except Exception as e:
+        logger.error("crew_kickoff_failed", error=str(e))
+        raise

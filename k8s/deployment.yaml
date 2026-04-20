@@ -1,0 +1,171 @@
+# Kubernetes Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: smart-interview
+  labels:
+    app: smart-interview-coach
+---
+# ConfigMap — Non-sensitive configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: smart-interview
+data:
+  ENVIRONMENT: "production"
+  LOG_LEVEL: "INFO"
+  PRIMARY_PROVIDER: "groq"
+  DEFAULT_TEMPERATURE: "0.7"
+  MAX_TOKENS: "2048"
+  RATE_LIMIT_PER_MINUTE: "30"
+  ENABLE_METRICS: "true"
+  ENABLE_LLM_CACHE: "true"
+---
+# Secret — Sensitive values (base64 encoded)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secrets
+  namespace: smart-interview
+type: Opaque
+data:
+  SECRET_KEY: Q0hBTkdFX01FX1RPX0FfUkFORE9NXzY0X0NIQVJfU1RSSU5H
+  GROQ_API_KEY: eW91cl9ncm9xX2FwaV9rZXlfaGVyZQ==
+  GOOGLE_API_KEY: eW91cl9nb29nbGVfYXBpX2tleV9oZXJl
+---
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-interview-app
+  namespace: smart-interview
+  labels:
+    app: smart-interview-coach
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: smart-interview-coach
+  template:
+    metadata:
+      labels:
+        app: smart-interview-coach
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/your-org/smart-interview-coach:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: data-volume
+              mountPath: /app/data
+      volumes:
+        - name: data-volume
+          persistentVolumeClaim:
+            claimName: app-data-pvc
+---
+# PersistentVolumeClaim
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: app-data-pvc
+  namespace: smart-interview
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: smart-interview-service
+  namespace: smart-interview
+spec:
+  selector:
+    app: smart-interview-coach
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+  type: ClusterIP
+---
+# Ingress
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: smart-interview-ingress
+  namespace: smart-interview
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rate-limit: "30"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [interview-coach.yourdomain.com]
+      secretName: interview-tls
+  rules:
+    - host: interview-coach.yourdomain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: smart-interview-service
+                port:
+                  number: 80
+---
+# Horizontal Pod Autoscaler
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: smart-interview-hpa
+  namespace: smart-interview
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: smart-interview-app
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80

@@ -1,0 +1,13 @@
+# Prometheus scrape config
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "smart-interview-coach"
+    metrics_path: /prometheus
+    static_configs:
+      - targets: ["app:8000"]
+        labels:
+          app: "smart-interview-coach"
+          environment: "production"

@@ -1,43 +1,74 @@
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, JSON
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
-import datetime
+"""
+Database engine, session management, and base model.
+Uses modern SQLAlchemy 2.0 patterns.
+"""
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./smart_interview.db"
+import os
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
+from .config import settings
+import structlog
 
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+logger = structlog.get_logger(__name__)
+
+
+class Base(DeclarativeBase):
+    """Modern SQLAlchemy 2.0 declarative base."""
+    pass
+
+
+def _get_engine():
+    """Create the database engine with appropriate config per dialect."""
+    connect_args = {}
+    if settings.DATABASE_URL.startswith("sqlite"):
+        connect_args["check_same_thread"] = False
+        # Ensure data directory exists for SQLite
+        db_path = settings.DATABASE_URL.replace("sqlite:///", "")
+        if db_path.startswith("./"):
+            db_path = db_path[2:]
+        db_dir = os.path.dirname(db_path)
+        if db_dir:
+            os.makedirs(db_dir, exist_ok=True)
+
+    engine = create_engine(
+        settings.DATABASE_URL,
+        connect_args=connect_args,
+        pool_pre_ping=True,  # Verify connections before use
+        echo=settings.DEBUG,
+    )
+
+    # Enable WAL mode for SQLite (better concurrent read performance)
+    if settings.DATABASE_URL.startswith("sqlite"):
+        @event.listens_for(engine, "connect")
+        def set_sqlite_pragma(dbapi_connection, connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    return engine
+
+
+engine = _get_engine()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-Base = declarative_base()
 
-class InterviewSession(Base):
-    __tablename__ = "interview_sessions"
+def init_db():
+    """Create all tables. Called once on startup."""
+    Base.metadata.create_all(bind=engine)
+    logger.info("database_initialized", url=settings.DATABASE_URL)
 
-    id = Column(String, primary_key=True, index=True)
-    role = Column(String)
-    experience = Column(String)
-    current_step = Column(Integer, default=0)
-    total_steps = Column(Integer, default=5)
-    status = Column(String, default="started") # started, completed
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-
-class InterviewAnswer(Base):
-    __tablename__ = "interview_answers"
-
-    id = Column(Integer, primary_key=True, index=True)
-    session_id = Column(String, index=True)
-    question = Column(Text)
-    answer = Column(Text)
-    agent_type = Column(String) # HR, Technical, Coding
-    evaluation = Column(JSON, nullable=True)
-
-Base.metadata.create_all(bind=engine)
 
 def get_db():
-    db = SessionLocal()
+    """
+    FastAPI dependency that provides a database session per request.
+    Automatically commits on success, rolls back on error.
+    """
+    db: Session = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Interview Coach AI | Master Your Next Career Move</title>
+    <meta name="description" content="Free AI-powered interview prep. Practice with HR, Technical, and Coding agents.">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="bg-orb bg-orb-1" aria-hidden="true"></div>
+    <div class="bg-orb bg-orb-2" aria-hidden="true"></div>
+
+    <div class="container">
+        <nav class="navbar glass" id="navbar">
+            <div class="nav-brand"><span>🤖</span> InterviewCoach<span class="text-accent">AI</span></div>
+            <div class="nav-status" id="nav-status"><span class="status-dot"></span><span>Ready</span></div>
+        </nav>
+
+        <!-- Home -->
+        <section id="home-section" class="hero fade-in">
+            <div class="hero-badge">✨ AI-Powered Interview Prep</div>
+            <h1>Ace Your Next<br><span class="gradient-text">Technical Interview</span></h1>
+            <p class="hero-subtitle">Practice with our multi-agent AI — HR, Technical, and Coding experts with real-time feedback.</p>
+            <div class="stats-row">
+                <div class="stat-item"><span class="stat-number">5</span><span class="stat-label">Rounds</span></div>
+                <div class="stat-item"><span class="stat-number">3</span><span class="stat-label">Evaluators</span></div>
+                <div class="stat-item"><span class="stat-number">∞</span><span class="stat-label">Free</span></div>
+            </div>
+            <div class="setup-card glass">
+                <div class="form-group">
+                    <label for="role-select">💼 Select Role</label>
+                    <select id="role-select">
+                        <option value="DevOps Engineer">DevOps Engineer</option>
+                        <option value="Python Developer">Python Developer</option>
+                        <option value="Frontend Developer">Frontend Developer</option>
+                        <option value="Backend Developer">Backend Developer</option>
+                        <option value="Data Analyst">Data Analyst</option>
+                        <option value="ML Engineer">ML Engineer</option>
+                        <option value="Java Developer">Java Developer</option>
+                        <option value="Cloud Architect">Cloud Architect</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="experience-select">📊 Experience Level</label>
+                    <select id="experience-select">
+                        <option value="Fresher">Fresher (0-1 Year)</option>
+                        <option value="1-2 Years">Junior (1-2 Years)</option>
+                        <option value="3-5 Years">Mid-Level (3-5 Years)</option>
+                        <option value="Senior">Senior (5+ Years)</option>
+                    </select>
+                </div>
+                <button id="start-btn" class="btn btn-primary btn-glow">Start Your Interview →</button>
+            </div>
+            <p class="hero-footer">No signup • Completely free • Powered by AI</p>
+        </section>
+
+        <!-- Interview -->
+        <section id="interview-section" class="interview-container fade-in">
+            <div class="interview-header">
+                <span id="step-label" class="step-label">Step 1 of 5</span>
+                <span id="agent-badge" class="agent-badge">🎤 Host</span>
+            </div>
+            <div class="progress-container"><div id="progress-bar" class="progress-bar"></div></div>
+            <div class="question-box glass">
+                <div class="question-header">
+                    <div id="agent-avatar" class="agent-avatar">🎤</div>
+                    <div><span id="agent-name" class="agent-name">Interview Host</span></div>
+                </div>
+                <div id="question-text" class="question-text">Welcome! Let's get started.</div>
+                <div class="form-group">
+                    <label for="answer-input">✍️ Your Answer</label>
+                    <textarea id="answer-input" rows="6" placeholder="Type your detailed answer here..." maxlength="5000"></textarea>
+                    <div class="char-counter"><span id="char-count">0</span> / 5000</div>
+                </div>
+                <div id="loading-spinner" class="loading-container" style="display: none;">
+                    <div class="loader-pulse"></div>
+                    <p class="loading-text">AI is analyzing your response...</p>
+                </div>
+                <button id="submit-answer-btn" class="btn btn-primary btn-glow">Submit Answer →</button>
+            </div>
+        </section>
+
+        <!-- Results -->
+        <section id="result-section" class="result-container fade-in">
+            <div class="glass report-section">
+                <h2 class="report-title">📋 Performance Report</h2>
+                <div class="score-ring-container">
+                    <svg class="score-ring" viewBox="0 0 120 120">
+                        <circle class="score-ring-bg" cx="60" cy="60" r="54"></circle>
+                        <circle class="score-ring-fill" cx="60" cy="60" r="54" id="score-circle"></circle>
+                    </svg>
+                    <div class="score-value" id="overall-score">--</div>
+                </div>
+                <div id="report-content" class="report-markdown">
+                    <div class="loading-container"><div class="loader-pulse"></div><p class="loading-text">Generating evaluation...</p></div>
+                </div>
+                <div class="report-actions">
+                    <button id="copy-report-btn" class="btn btn-secondary">📋 Copy Report</button>
+                    <button id="retry-btn" class="btn btn-primary btn-glow">🔄 New Interview</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <footer class="footer"><p>Built with ❤️ using FastAPI, CrewAI & LangChain</p></footer>
+    <script src="script.js"></script>
+</body>
+</html>
