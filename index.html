@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Interview Coach AI | Master Your Next Career Move</title>
+    <meta name="description" content="Free AI-powered interview preparation platform. Practice with HR and technical agents instantly.">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Home Section -->
+        <section id="home-section" class="hero fade-in">
+            <h1>Smart Interview Coach <span style="color: var(--accent);">AI</span></h1>
+            <p>Practice for your dream role with our multi-agent AI system. Real-time feedback, technical deep-dives, and career guidance.</p>
+            
+            <div class="setup-card glass">
+                <div class="form-group">
+                    <label for="role">Select Interview Role</label>
+                    <select id="role">
+                        <option value="DevOps Engineer">DevOps Engineer</option>
+                        <option value="Python Developer">Python Developer</option>
+                        <option value="Frontend Developer">Frontend Developer</option>
+                        <option value="Data Analyst">Data Analyst</option>
+                        <option value="Java Developer">Java Developer</option>
+                        <option value="Custom Role">Custom Role</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="experience">Experience Level</label>
+                    <select id="experience">
+                        <option value="Fresher">Fresher</option>
+                        <option value="1-2 Years">1-2 Years</option>
+                        <option value="3-5 Years">3-5 Years</option>
+                        <option value="Senior">Senior (5+ Years)</option>
+                    </select>
+                </div>
+
+                <button id="start-btn" class="btn btn-primary">Start Your Interview</button>
+            </div>
+        </section>
+
+        <!-- Interview Section -->
+        <section id="interview-section" class="interview-container fade-in">
+            <div class="progress-container">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            
+            <div class="question-box glass">
+                <div id="question-text" class="question-text">
+                    Welcome! Let's get started.
+                </div>
+                
+                <div class="form-group">
+                    <textarea id="answer-input" rows="6" placeholder="Type your answer here..."></textarea>
+                </div>
+
+                <div id="loading-spinner" style="display: none;">
+                    <div class="loader"></div>
+                    <p style="text-align: center; color: var(--text-secondary);">AI is processing...</p>
+                </div>
+
+                <button id="submit-answer-btn" class="btn btn-primary">Submit Answer</button>
+            </div>
+        </section>
+
+        <!-- Result Section -->
+        <section id="result-section" class="result-container fade-in">
+            <div class="glass report-section">
+                <h2 style="text-align: center; margin-bottom: 2rem;">Interview Performance Report</h2>
+                
+                <div class="score-circle" id="overall-score">--</div>
+                
+                <div id="report-content" class="report-markdown">
+                    <!-- Report will be injected here -->
+                    <p style="text-align: center;">Generating your detailed evaluation and roadmap...</p>
+                    <div class="loader"></div>
+                </div>
+
+                <button id="retry-btn" class="btn btn-primary" style="margin-top: 2rem;">Retry Interview</button>
+            </div>
+        </section>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

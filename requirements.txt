@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+langchain
+langchain-groq
+crewai
+sqlalchemy
+python-dotenv
+pydantic
+python-multipart
+jinja2
+sqlite3
